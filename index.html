@@ -178,7 +178,9 @@ function price(h){if(h.prix==null||h.prix==="")return"Prix sur demande";return e
 function origin(){if(S.f.ville&&CITIES[S.f.ville])return CITIES[S.f.ville];return S.geo}
 function dist(h){var o=origin();return o&&COORD[h.id]?hv(o,COORD[h.id]):null}
 function tint(id){var k=typeof id==="number"?id:String(id).split("").reduce(function(a,c){return(a*31+c.charCodeAt(0))%997},7);return["#E7E1D6","#DCE6D6","#E3E1EA","#E9E4D8","#DDE5EC"][Math.abs(k)%5]}
-function toast(m){S._toast=m;$("#live").textContent=m;clearTimeout(S._tt);S._tt=setTimeout(function(){S._toast=null;var t=$(".toast");if(t)t.remove()},2600)}
+function toast(m,undo){S._toast=m;UNDO=undo||null;$("#live").textContent=m+(undo?". Bouton Annuler disponible.":"");clearTimeout(S._tt);S._tt=setTimeout(function(){S._toast=null;UNDO=null;var t=$(".toast");if(t)t.remove()},undo?7000:2600)}
+var UNDO=null;/* action du bouton « Annuler » du message affiché */
+function toastHtml(){return S._toast?'<div class="toast" role="status"'+(UNDO?' style="display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:auto"':'')+'>'+esc(S._toast)+(UNDO?'<button type="button" style="border:0;background:none;color:#F3C9AE;font-weight:800;font-size:15px;min-height:44px;margin:-10px 0;padding:0 6px;text-decoration:underline"'+A("undo")+'>Annuler</button>':'')+'</div>':''}
 var IC={moon:'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',chart:'<path d="M6 20V10M12 20V4M18 20v-6"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
  heart:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
@@ -912,6 +914,10 @@ function propErr(p){if(TRL.mine)return"Les trajets partagés sont réservés aux
  if(!CITIES[p.from]||!CITIES[p.to]||p.from===p.to)return"Choisissez un départ et une arrivée différents dans la liste proposée";if(!p.date)return"Indiquez la date du trajet";if(!p.cv)return"Choisissez la puissance fiscale du véhicule";
  if(p.prix===""||+p.prix<0)return"Indiquez la participation par cheval (0 € si gratuit)";if(+p.prix>pl)return"La participation ne peut pas dépasser "+eur(pl)+" par cheval";
  if(!p.nonpro||!p.prevu)return"Cochez les deux déclarations pour publier";return""}
+/* Retrait en un geste, avec « Annuler » : la ligne supprimée est remise telle quelle */
+function trjRemove(o){if(o.busy)return;o.busy=1;sb.from("trajets").delete().eq("id",o.id).select("*").then(function(r){if(r.error)throw r.error;var row=(r.data||[])[0];if(!row)throw new Error("Trajet introuvable");
+ S.overlay=null;toast("Trajet retiré",function(){sb.from("trajets").insert(row).then(function(q){if(q.error)throw q.error;trLoad(function(){toast("Trajet remis en ligne");render(true)})}).catch(function(e){toast(annErr(e));render(true)})});
+ trLoad(function(){render(true)})}).catch(function(e){delete o.busy;toast(annErr(e));render(true)})}
 function propPublish(){var p=S.prop,e=propErr(p);if(e){toast(e);render(true);return}var a=CITIES[p.from],b=CITIES[p.to],km=propKm(p),pl=plafond(km,p.cv,p.places,p.chc);
  var done=function(){S.prop=freshProp();S.overlay=null;if(S.mcs.indexOf("transport")<0)S.mcs.push("transport");toast("Votre trajet est publié");if(S.view!=="accueil"&&S.view!=="transport"){go("transport");return}render(true)};
  if(!sb){S.offers.push({id:Date.now(),who:"Moi",mine:true,from:p.from,to:p.to,date:p.date,places:p.places,veh:p.veh==="Camion PL"?"Camion (PL)":p.veh,cv:+p.cv,km:km,chc:p.chc,plafond:pl,prix:String(+p.prix),note:p.note.trim()});done();return}
@@ -1028,7 +1034,7 @@ function trAct(a,v,n){var o;
  case"chp.seul":S.chp.seul=!S.chp.seul;break;
  case"chp.send":chpSend();return 1;
  case"devis":S.chpFor="p|"+v;S.overlay="chp";break;
- case"offer.rm":o=offById(v);if(!o)break;if(o.remote&&sb){if(!confirm2("trj-"+v))return 1;sb.from("trajets").delete().eq("id",o.id).then(function(r){if(r.error){toast(annErr(r.error));render(true);return}S.overlay=null;toast("Trajet retiré");trLoad()});return 1}S.offers=S.offers.filter(function(x){return String(x.id)!==String(v)});S.overlay=null;toast("Trajet retiré");break;
+ case"offer.rm":o=offById(v);if(!o)break;if(o.remote&&sb){trjRemove(o);return 1}S.offers=S.offers.filter(function(x){return String(x.id)!==String(v)});S.overlay=null;toast("Trajet retiré");break;
  case"trd.open":if(!USER){needLogin("Connectez-vous pour inscrire votre entreprise de transport.");return 1}var me=TRL.mine;S.trd=me?{assurExp:me.assurExp,autoExp:me.autoExp,licExp:me.licExp,raison:me.nom,siret:me.siret,registre:me.registre,licence:me.licence,auto:me.auto,veh:me.vehk.slice(),zone:me.zone,ville:"",desc:me.desc}:Object.assign(freshTrd(),S.trd||{});TDF={};S.trdTried=0;go("transdepot");return 1;
  case"trd.veh":toggle(S.trd.veh,v);break;case"trd.chk":S.trdChk=1;delete SIRC[String(S.trd.siret).replace(/\s/g,"")];break;case"trd.auto":S.trd.auto=v;break;
  case"trd.doc":var inp=document.createElement("input");inp.type="file";inp.accept="application/pdf,image/*";inp.onchange=function(){var f=inp.files&&inp.files[0];if(!f)return;if(f.size>10*1024*1024){toast("Fichier trop lourd : 10 Mo maximum");render(true);return}TDF[v]=f;render(true)};inp.click();return 1;
@@ -1308,10 +1314,10 @@ function ecAct(a,v,n){var e;
 /* ---------- Rendu ---------- */
 var VIEWS={quiz:vQuiz,comparer:vComparer,accueil:vAccueil,resultats:vResultats,annonce:vAnnonce,depot:vDepot,tournee:vTournee,home:vHome,liste:vListe,vehicule:vVehicule,transdepot:vTransDepot,admin:vAdmin,ecuries:vEcuries,ecurie:vEcurie,ecudepot:vEcuDepot,messages:vMessages,favoris:vFavoris,profil:vProfil,premium:vPremium,transport:vTransport};
 function render(keepScroll){if(LM){LM.remove();LM=null}var y=window.scrollY,app=$("#app"),bd=$(".sheet .bd"),bs=bd?bd.scrollTop:0,prevOv=S._ov;
- if(S.view==="auth"){app.innerHTML=vAuth()+(S._toast?'<div class="toast" role="status">'+esc(S._toast)+'</div>':'');app.style.paddingBottom="0";return}
+ if(S.view==="auth"){app.innerHTML=vAuth()+toastHtml();app.style.paddingBottom="0";return}
  app.style.paddingBottom="";
  var ov=S.overlay?'<div class="overlay"'+A("close")+'>'+({filtres:oFiltres,trajet:oTrajet,offer:oOffer,chp:oChp,proposer:oProposer,fiab:oFiab,signaler:oSignaler}[S.overlay])()+'</div>':'';
- app.innerHTML=(VIEWS[S.view]||vAccueil)()+nav()+ov+(S._toast?'<div class="toast" role="status">'+esc(S._toast)+'</div>':'');
+ app.innerHTML=(VIEWS[S.view]||vAccueil)()+nav()+ov+toastHtml();
  mountMap();
  if(keepScroll)window.scrollTo(0,y);var nb=$(".sheet .bd");if(nb&&prevOv===S.overlay)nb.scrollTop=bs;S._ov=S.overlay;
  document.body.style.overflow=S.overlay?"hidden":"";
@@ -1335,6 +1341,7 @@ document.addEventListener("click",function(e){var el=e.target.closest("[data-act
  case"horse":S.horse=n;S.media=0;go("annonce");return;
  case"etape":fire("ecurie",v);return;
  case"ecgo":S.ec.tab=v;go("ecuries");return;
+ case"undo":var un=UNDO;S._toast=null;UNDO=null;render(true);if(un)un();return;
  case"ht":S.ht=v;break;
  case"ht.go":if(v==="cheval"){if(origin())S.sort="dist";go("resultats")}else if(v==="transport")go("transport");else{S.ec.tab=v;S.ec.mode="ville";go("ecuries")}return;
  case"ht.trip":go("transport");S.overlay="proposer";render(true);return;
