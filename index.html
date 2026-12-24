@@ -728,8 +728,10 @@ function depPublish(){var d=S.dep;if(ANN.pub)return;
  .then(function(r){if(r.error)throw r.error;var lid=r.data.id;S.dep=freshDep();S.depTried=0;depClear();
   annLoad(function(){ANN.pub=null;S.horse=lid;S.media=0;toast("Annonce publiée : elle est visible par tous");go("annonce")})})
  .catch(function(e){ANN.pub=null;if(window.console)console.warn("RoymeTour publication :",e);if(hid)sb.from("horses").delete().eq("id",hid).then(function(){});if(paths.length)sb.storage.from("annonces").remove(paths).then(function(){});if(dpaths.length)sb.storage.from("dossiers").remove(dpaths).then(function(){});toast(annErr(e));render(true)})}
+/* Phrase jointe au lien : un lien seul est souvent pris pour du spam */
+function annShareTxt(h){var d=[h.sexe?h.sexe.toLowerCase():"",h.race||"",h.age?h.age+" an"+(h.age>1?"s":""):"",h.ville?h.ville.replace(/\s*\([^)]*\)\s*$/,""):""].filter(Boolean).join(", ");return"Bonjour, voici une annonce de cheval "+(h.loc?"à louer":"à vendre")+" sur RoymeTour : "+h.nom+(d?" ("+d+")":"")+". Photos et détails sur la page de l’annonce :"}
 function annShare(h){if(!h)return;if(!h.remote){toast("Cette annonce d’exemple ne peut pas être partagée");render(true);return}var u=SITE+"?annonce="+h.id,ko=function(){window.prompt("Copiez le lien de l’annonce :",u)};
- if(navigator.share){navigator.share({title:h.nom+" · RoymeTour",url:u}).catch(function(e){if(!e||e.name!=="AbortError")ko()});return}
+ if(navigator.share){navigator.share({title:h.nom+" · RoymeTour",text:annShareTxt(h),url:u}).catch(function(e){if(!e||e.name!=="AbortError")ko()});return}
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(function(){toast("Lien de l’annonce copié");render(true)}).catch(ko);else ko()}
 /* Statut déclaré par le vendeur (listings.vendeur_pro) */
 function proTxt(h){return h.remote?(h.pro===true?"Professionnel":h.pro===false?"Particulier":"Statut non précisé"):/^Pro/.test(h.cat)?"Professionnel":"Particulier"}
