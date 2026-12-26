@@ -679,7 +679,15 @@ function depPick(k,i){var inp=document.createElement("input");inp.type="file";in
   if(k==="p"&&!/^image\//.test(f.type||"image/")){toast("Choisissez une image (JPG, PNG…)");render(true);return}
   if(k==="v"&&!/^video\//.test(f.type||"video/")){toast("Choisissez une vidéo (MP4, MOV…)");render(true);return}
   if(f.size>max*1024*1024){toast((k==="p"?"Photo trop lourde":"Vidéo trop lourde")+" : "+max+" Mo maximum");render(true);return}
-  var old=DEPF[k][i];if(old&&old.url)URL.revokeObjectURL(old.url);DEPF[k][i]={f:f,url:URL.createObjectURL(f)};render(true)};inp.click()}
+  var keep=function(g){var old=DEPF[k][i];if(old&&old.url)URL.revokeObjectURL(old.url);DEPF[k][i]={f:g,url:URL.createObjectURL(g)};render(true)};
+  if(k!=="p"){keep(f);return}
+  depStrip(f,function(g){if(!g){toast("Cette photo n’a pas pu être préparée. Essayez-en une autre");render(true);return}keep(g)})};inp.click()}
+/* Une photo est redessinée puis réenregistrée : la position GPS et les autres infos cachées (appareil, date…) disparaissent */
+function depStrip(f,cb){var img=new Image(),u=URL.createObjectURL(f);
+ img.onload=function(){try{var c=document.createElement("canvas");c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext("2d").drawImage(img,0,0);
+   var png=f.type==="image/png",t=png?"image/png":"image/jpeg";
+   c.toBlob(function(b){URL.revokeObjectURL(u);cb(b?new File([b],"photo."+(png?"png":"jpg"),{type:t}):null)},t,0.92)}catch(e){URL.revokeObjectURL(u);cb(null)}};
+ img.onerror=function(){URL.revokeObjectURL(u);cb(null)};img.src=u}
 /* ---------- Documents de santé (table dossier_fichiers + espace privé « dossiers », lecture réservée aux membres Premium) ---------- */
 var DOCT=["Radios","Visite vétérinaire","Ostéopathe","Dentiste","Carnet de vaccination","Papiers SIRE","Autre document"],DEPD=[],DOC={},DOCB=false,DOCMAX=10;
 function docType(t){return t==="Radios"?"radio":/^(Visite|Ost|Dent)/.test(t)?"compte_rendu":"autre"}
@@ -859,6 +867,22 @@ function rmSend(c,txt){var now=new Date().toISOString();c.msgs.push({who:"me",t:
  sb.from("messages").insert({conv_id:c.rid,sender_id:USER.id,texte:txt}).then(function(r){if(r.error){c.msgs.pop();toast("Message non envoyé. "+annErr(r.error));render(true);return}
   if(MSQ.m[c.rid])MSQ.m[c.rid].cachee=false;var up={last_at:now,last_sender:USER.id,last_texte:noTag(txt).slice(0,200)};up[c.iAmA?"a_lu":"b_lu"]=now;c.last=up.last_texte;
   sb.from("conversations").update(up).eq("id",c.rid).then(function(){});rmLoad(c.rid,function(){if(S.conv===c.id)softRender()})})}
+/* Demande d'essai : envoyée au vendeur dans la messagerie, qui le prévient (notification) */
+function tourSend(){var todo=S.tour.filter(function(x){return x.st==="brouillon"});if(!todo.length){toast("Aucune demande à envoyer");render(true);return}
+ if(!sb||!USER){needLogin("Connectez-vous pour envoyer vos demandes d’essai.");return}
+ var nb=0;todo.forEach(function(x){var h=byId(x.id);if(!h)return;if(!h.remote||!h.seller||h.seller===USER.id){x.st="envoyé";return}nb++;x.st="envoi";tourSendOne(x,h)});
+ if(!nb){toast("Demandes enregistrées sur cet appareil");save();render(true);return}
+ toast(nb>1?nb+" demandes en cours d’envoi":"Demande en cours d’envoi");render(true)}
+function tourSendOne(x,h){var txt="Bonjour, je souhaite essayer "+h.nom+" le "+fmtJ(S.TD)+(S.TT?" vers "+S.TT:"")+". Pouvons-nous confirmer ce créneau ? Demande envoyée depuis RoymeTour.";
+ var ex=RC.filter(function(c){return String(c.horse)===String(h.id)&&c.iAmA})[0];
+ var conv=ex?Promise.resolve({data:{id:ex.rid}}):sb.from("conversations").select("*").eq("item_id",String(h.id)).eq("a_id",USER.id).limit(1).then(function(r){if(r.data&&r.data[0])return{data:r.data[0]};var now=new Date().toISOString();
+   return sb.from("conversations").insert({kind:"annonce",item_id:String(h.id),item_titre:h.nom,a_id:USER.id,a_nom:USER.prenom||"Acheteur",b_id:h.seller,b_nom:h.anon?"Vendeur anonyme":(h.sname||"Vendeur"),last_at:now,a_lu:now}).select("*").single()});
+ conv.then(function(r){if(r.error)throw r.error;var rid=r.data.id,now=new Date().toISOString();
+   return sb.from("messages").insert({conv_id:rid,sender_id:USER.id,texte:txt}).then(function(m){if(m.error)throw m.error;
+     /* message enregistré : la demande est envoyée, même si la suite échoue (pas de doublon) */
+     x.st="envoyé";save();toast("Demande envoyée au vendeur de "+h.nom);render(true);setTimeout(function(){rcLoad()},0);
+     sb.from("conversations").update({last_at:now,last_sender:USER.id,last_texte:txt.slice(0,200),a_lu:now}).eq("id",rid).then(function(){},function(){})})})
+ .catch(function(e){if(x.st==="envoi")x.st="brouillon";save();toast("Demande non envoyée. "+annErr(e));render(true)})}
 function rcContact(h){if(!sb){toast("Service indisponible, vérifiez votre connexion");render(true);return}
  if(!USER){needLogin("Connectez-vous (compte gratuit) pour contacter le vendeur.");return}
  if(h.seller===USER.id){toast("C’est votre annonce");render(true);return}
@@ -1481,7 +1505,7 @@ document.addEventListener("click",function(e){var el=e.target.closest("[data-act
  case"report":S.sig={id:S.horse,motif:"",txt:""};S.overlay="signaler";break;
  case"trial":if(!USER){AUTH={mode:"signup",msg:"",err:"Créez votre compte (ou connectez-vous) pour activer l’essai Premium : il sera lié à votre compte.",busy:false,email:AUTH.email,prenom:AUTH.prenom};S.authFrom="premium";S.afterAuth="premium";S.view="auth";render();window.scrollTo(0,0);return}
   var url=(STRIPE[S.period]||STRIPE.mois)+"?prefilled_email="+encodeURIComponent(USER.email)+(USER.id?"&client_reference_id="+encodeURIComponent(USER.id):"")+"&locale=fr";toast("Ouverture du paiement sécurisé…");setTimeout(function(){location.href=url},300);return;
- case"stoptrial":if(PREM.row&&PREM.row.fondateur&&!PREM.row.actif){toast("Votre Premium est offert : rien à gérer");break}if(PORTAL){location.href=PORTAL+(USER&&USER.email?"?prefilled_email="+encodeURIComponent(USER.email):"");return}toast("Pour changer ou résilier, utilisez le lien « Gérer mon abonnement » de l’e-mail de Stripe.");break;
+ case"stoptrial":if(PREM.row&&PREM.row.fondateur&&!PREM.row.actif){toast("Votre Premium est offert : rien à gérer");break}if(PORTAL){location.href=PORTAL+(USER&&USER.email?"?prefilled_email="+encodeURIComponent(USER.email):"");return}location.href="mailto:contact@equiroyme.fr?subject="+encodeURIComponent("Mon abonnement Premium RoymeTour");break;
  case"viewdoc":toast(v+" : ouverture du document (simulation)");break;
  case"askdoc":S.asked=S.asked||[];if(S.asked.indexOf(S.horse+v)<0){S.asked.push(S.horse+v);h=byId(S.horse);var cc=getConv("achat",h.anon?"Vendeur anonyme":ECU[h.id],h.id);cc.msgs.push({who:"sys",t:"Demande de document envoyée : "+v});toast("Demande envoyée au vendeur")}break;
  case"msgtab":S.msgTab=v;break;
@@ -1502,7 +1526,7 @@ document.addEventListener("click",function(e){var el=e.target.closest("[data-act
  case"selfroute":S.trip.from=S.tr.from;S.trip.to=S.tr.to;S.overlay="trajet";render(true);return;
  /* tournée */
  case"TO":S.TO=v;break;
- case"t.send":S.tour.forEach(function(x){if(x.st==="brouillon"){x.st="envoyé";var hh=byId(x.id),c2=getConv("achat",hh.anon?"Vendeur anonyme":ECU[hh.id],hh.id);c2.msgs.push({who:"sys",t:"Demande d’essai envoyée pour le "+S.TD})}});toast("Demandes envoyées : chaque vendeur reçoit une notification");break;
+ case"t.send":tourSend();return;
  case"t.ok":var o=plan().out.filter(function(x){return x.s.id===n})[0];S.tour.forEach(function(x){if(x.id===n){x.min=o?o.st:0;x.st="accepté"}});toast("Rendez-vous confirmé");break;
  case"t.no":S.tour.forEach(function(x){if(x.id===n)x.st="refusé"});toast("Essai refusé : l’itinéraire est recalculé");break;
  case"t.ct":var o2=plan().out.filter(function(x){return x.s.id===n})[0];S.tour.forEach(function(x){if(x.id===n){x.st="contre";x.min=(o2?o2.st:0)+60}});toast("Le vendeur propose un autre horaire");break;
