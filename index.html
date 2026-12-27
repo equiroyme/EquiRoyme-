@@ -487,7 +487,7 @@ function vMessages(){if(S.conv!=null)return vChat();var tabs=[["tous","Tous"],["
  (l.length?l.map(function(c){var lastT=c.remote?c.last:(c.msgs.length?c.msgs[c.msgs.length-1].t:""),h=c.horse?byId(c.horse):null;return'<div class="row" style="border-bottom:1px solid var(--soft2);background:#fff"><button type="button" class="row g12" style="flex:1;min-width:0;padding:14px '+(cvCan(c)?"4px":"18px")+' 14px 18px;border:0;background:none;text-align:left"'+A("openconv",c.id)+'><span class="ph" style="width:52px;height:52px;flex-shrink:0;background:'+tint(c.horse||c.id)+(h&&h.photos&&h.photos[0]?' url(&quot;'+esc(h.photos[0])+'&quot;) center/cover':'')+';font-size:10px">'+(c.kind==="services"?ic(c.icon||"home",22,"#5B5446"):h&&h.photos&&h.photos[0]?"":"Photo")+'</span><span class="f1 col g4"><span class="row between"><b>'+esc(c.title)+'</b>'+(c.unread?'<span class="tag acc">Nouveau</span>':'')+'</span><span class="small mute">'+(h?esc(h.nom)+" · "+(c.kind==="vente"?"Mon annonce":"Achat"):esc(c.about||""))+'</span><span class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'+(c.unread?"font-weight:700":"color:var(--mute)")+'">'+esc(lastT)+'</span></span></button>'+cvBtn(c,"margin-right:10px")+'</div>'}).join(""):(USER?'<div class="pad"><div class="empty">Aucune conversation. Contactez un vendeur depuis une annonce.</div></div>':'<div class="pad">'+'<div class="card col g12" style="background:var(--accSoft);border-color:var(--accSoft)"><span class="col g4"><b style="font-size:16px">Connectez-vous pour voir vos messages</b><span class="small" style="color:#5C3A22">Écrivez aux vendeurs, aux écuries et aux transporteurs, et retrouvez leurs réponses ici.</span></span><div class="grid2"><button type="button" class="btn dark" style="padding:0 8px"'+A("auth","login")+'>Se connecter</button><button type="button" class="btn line" style="padding:0 8px"'+A("auth","signup")+'>Créer un compte</button></div></div>'+'</div>'))}
 function cvCan(c){return!c.remote||MSQ.ok}
 function cvBtn(c,st){return cvCan(c)?'<button type="button" class="icon" style="border:0;background:none;flex-shrink:0;'+st+'" aria-label="Supprimer la conversation avec '+esc(c.title)+'"'+A("cv.del",c.id)+'>'+ic("trash",20,"#5E6470")+'</button>':""}
-function vChat(){var c=convOf(S.conv);if(!c){S.conv=null;return vMessages()}var h=c.horse?byId(c.horse):null,rev=S.reviewed.indexOf(c.id)>-1;
+function vChat(){var c=convOf(S.conv);if(!c){S.conv=null;return vMessages()}dfGo(c);var h=c.horse?byId(c.horse):null,rev=S.reviewed.indexOf(c.id)>-1;
  return'<div class="top"><button type="button" class="icon" style="border:0" aria-label="Retour aux messages"'+A("closeconv")+'>'+ic("back",20,"#1E2430",2.4)+'</button><span class="f1 col"><b>'+esc(c.title)+'</b>'+(c.remote?'<span class="small mute">'+esc(c.about||"")+'</span>'+(c.kind!=="services"&&c.other?'<span style="margin-top:3px">'+fiabBadge(c.other,c.iAmA?"vendeur":"acheteur")+'</span>':''):'')+'</span>'+cvBtn(c,"")+'</div>'+
  '<div class="col g12" style="padding:14px 16px 150px;background:#F7F7F8;min-height:70vh">'+
  (h?'<button type="button" class="card row g12" style="padding:10px;text-align:left"'+A("horse",h.id)+'><span class="ph" style="width:48px;height:48px;flex-shrink:0;background:'+tint(h.id)+(h.photos&&h.photos[0]?' url(&quot;'+esc(h.photos[0])+'&quot;) center/cover':'')+';font-size:10px">'+(h.photos&&h.photos[0]?'':'Photo')+'</span><span class="f1 col"><b style="font-size:14px">'+esc(h.nom)+'</b><span class="small mute">'+(h.race?esc(h.race)+' · ':'')+price(h)+'</span></span>'+ic("chev",16,"#1E2430",2.4)+'</button>':'')+
@@ -889,7 +889,9 @@ function rmLoad(rid,cb){if(!sb||!USER)return;
   var nv=(r.data||[]).length,av=(RCM[rid]||[]).length;RCM[rid]=(r.data||[]).map(function(m){return{who:m.sender_id===USER.id?"me":"them",t:noTag(m.texte),file:ctrTag(m.texte),es:esTag(m.texte),at:m.created_at}});
   var c=convOf("r-"+rid);if(c){c.msgs=RCM[rid];if(c.trajet&&nv!==av)plLoad()}if(cb)cb()})}
 function rcRead(c){if(!c||!c.remote)return;var up={};up[c.iAmA?"a_lu":"b_lu"]=new Date().toISOString();c.unread=false;sb.from("conversations").update(up).eq("id",c.rid).then(function(){})}
-function openRc(id){var c=convOf(id);if(!c)return;if(c.trajet)plLoad();if(S.view!=="messages")go("messages");S.conv=id;render();window.scrollTo(0,0);rcRead(c);
+/* Un brouillon par conversation et par compte : un texte commencé ne s'affiche jamais ailleurs */
+function dfGo(c){var k=(USER?USER.id:"")+"/"+c.id;if(S.dk===k)return;var o=S.dfts=S.dfts||{};if(S.dk){if(S.draft)o[S.dk]=S.draft;else delete o[S.dk]}S.draft=o[k]||"";delete o[k];S.dk=k}
+function openRc(id,txt){var c=convOf(id);if(!c)return;if(c.trajet)plLoad();if(S.view!=="messages")go("messages");S.conv=id;dfGo(c);if(txt)S.draft=txt;render();window.scrollTo(0,0);rcRead(c);
  rmLoad(c.rid,function(){render(true);window.scrollTo(0,document.body.scrollHeight)})}
 function softRender(){var a=document.activeElement,ds=a&&a.dataset||{},q=a&&a.id==="draft"?"#draft":ds.city?'[data-city="'+ds.city+'"]':ds.bind?'[data-bind="'+ds.bind+'"]':"",pos=q?a.selectionStart:0;render(true);if(q){var d=$(q);if(d){d.focus();try{d.setSelectionRange(pos,pos)}catch(e){}}}}
 function rmSend(c,txt,ok){var now=new Date().toISOString();c.msgs.push({who:"me",t:noTag(txt),file:ctrTag(txt),es:esTag(txt)});render(true);window.scrollTo(0,document.body.scrollHeight);
@@ -965,7 +967,7 @@ function rcContact(h){if(!sb){toast("Service indisponible, vérifiez votre conne
  toast("Ouverture de la conversation…");render(true);
  sb.from("conversations").select("*").eq("item_id",String(h.id)).eq("a_id",USER.id).limit(1).then(function(r){if(r.data&&r.data[0])return{data:r.data[0]};var now=new Date().toISOString();
   return sb.from("conversations").insert({kind:"annonce",item_id:String(h.id),item_titre:h.nom,a_id:USER.id,a_nom:USER.prenom||"Acheteur",b_id:h.seller,b_nom:h.anon?"Vendeur anonyme":(h.sname||"Vendeur"),last_at:now,a_lu:now}).select("*").single()})
- .then(function(r){if(r.error)throw r.error;var c=rcFrom(r.data);RC=RC.filter(function(x){return x.id!==c.id});RC.unshift(c);if(!S.draft)S.draft="Bonjour, "+h.nom+" est-il toujours disponible ? J’aimerais en savoir plus.";openRc(c.id)})
+ .then(function(r){if(r.error)throw r.error;var c=rcFrom(r.data);RC=RC.filter(function(x){return x.id!==c.id});RC.unshift(c);openRc(c.id,"Bonjour, "+h.nom+" est-il toujours disponible ? J’aimerais en savoir plus.")})
  .catch(function(e){toast("Impossible d’ouvrir la conversation. "+annErr(e));render(true)})}
 setInterval(function(){if(!sb||!USER||document.hidden)return;RCT++;var c=S.view==="messages"?convOf(S.conv):null;
  if(c&&c.remote){var n0=c.msgs.length;rmLoad(c.rid,function(){if(c.msgs.length!==n0&&S.conv===c.id){rcRead(c);softRender();window.scrollTo(0,document.body.scrollHeight)}})}
@@ -1141,11 +1143,11 @@ function oChp(){var c=S.chp,t=S.chpFor||"",ok=c.sexe&&c.emb&&c.comp&&c.voisin;
 function trConv(kind,item,titre,owner,nom,text,cbLocal){if(!sb||!owner){cbLocal();return}
  if(!USER){S.overlay=null;needLogin("Connectez-vous (compte gratuit) pour envoyer votre demande.");return}
  if(owner===USER.id){toast("C’est votre annonce");render(true);return}
- var ex=RC.filter(function(c){return String(c.horse)===String(item)&&c.iAmA})[0];S.overlay=null;if(ex){S.draft=text;openRc(ex.id);return}
+ var ex=RC.filter(function(c){return String(c.horse)===String(item)&&c.iAmA})[0];S.overlay=null;if(ex){openRc(ex.id,text);return}
  toast("Ouverture de la conversation…");render(true);
  sb.from("conversations").select("*").eq("item_id",String(item)).eq("a_id",USER.id).limit(1).then(function(r){if(r.data&&r.data[0])return{data:r.data[0]};var now=new Date().toISOString();
   return sb.from("conversations").insert({kind:kind,item_id:String(item),item_titre:titre,a_id:USER.id,a_nom:USER.prenom||"Cavalier",b_id:owner,b_nom:nom,last_at:now,a_lu:now}).select("*").single()})
- .then(function(r){if(r.error)throw r.error;var c=rcFrom(r.data);RC=RC.filter(function(x){return x.id!==c.id});RC.unshift(c);S.draft=text;openRc(c.id)})
+ .then(function(r){if(r.error)throw r.error;var c=rcFrom(r.data);RC=RC.filter(function(x){return x.id!==c.id});RC.unshift(c);openRc(c.id,text)})
  .catch(function(e){toast("Impossible d’ouvrir la conversation. "+annErr(e));render(true)})}
 function chpSend(){var c=S.chp,t=String(S.chpFor||""),k=t.slice(0,1),id=t.slice(2);if(k==="p"&&S.tr.date&&S.tr.date<todayL()){toast("La date souhaitée est déjà passée. Choisissez un jour à venir");render(true);return}if(!(c.sexe&&c.emb&&c.comp&&c.voisin)){toast("Répondez aux 4 questions");render(true);return}
  if(k==="o"){var o=offById(id);if(!o)return;var txt="Bonjour, je souhaiterais une place pour 1 cheval sur votre trajet "+o.from+" → "+o.to+" ("+offerDate(o)+"). "+chpTxt(c);
@@ -1418,11 +1420,11 @@ function ecContact(e){if(e.svc.indexOf("etape")>-1&&S.eb.date&&S.eb.date<todayL(
  if(!sb){toast("Service indisponible, vérifiez votre connexion");render(true);return}
  if(!USER){needLogin("Connectez-vous (compte gratuit) pour contacter l’écurie.");return}
  if(e.owner===USER.id){toast("C’est votre écurie");render(true);return}
- var ex=ecConv(e);if(ex){S.draft=ebText(e);openRc(ex.id);return}
+ var ex=ecConv(e);if(ex){openRc(ex.id,ebText(e));return}
  toast("Ouverture de la conversation…");render(true);
  sb.from("conversations").select("*").eq("item_id",String(e.id)).eq("a_id",USER.id).limit(1).then(function(r){if(r.data&&r.data[0])return{data:r.data[0]};var now=new Date().toISOString();
   return sb.from("conversations").insert({kind:"ecurie",item_id:String(e.id),item_titre:e.nom,a_id:USER.id,a_nom:USER.prenom||"Cavalier",b_id:e.owner,b_nom:e.nom,last_at:now,a_lu:now}).select("*").single()})
- .then(function(r){if(r.error)throw r.error;var c=rcFrom(r.data);RC=RC.filter(function(x){return x.id!==c.id});RC.unshift(c);S.draft=ebText(e);openRc(c.id)})
+ .then(function(r){if(r.error)throw r.error;var c=rcFrom(r.data);RC=RC.filter(function(x){return x.id!==c.id});RC.unshift(c);openRc(c.id,ebText(e))})
  .catch(function(err){toast("Impossible d’ouvrir la conversation. "+annErr(err));render(true)})}
 
 /* Fiche écurie : création et modification */
@@ -1652,7 +1654,7 @@ document.addEventListener("click",function(e){var el=e.target.closest("[data-act
  default:return}
  render(true)});
 document.addEventListener("keydown",function(e){var g=e.target.closest&&e.target.closest("g.pin");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();g.dispatchEvent(new MouseEvent("click",{bubbles:true}))}if(e.key==="Escape"&&S.overlay){S.overlay=null;render(true)}if(e.key==="Enter"&&e.target.id==="draft"){e.preventDefault();var s=$('[data-act="send"]');if(s)s.click()}});
-function bind(e){var el=e.target,b=el.dataset&&el.dataset.bind;if(!b)return;var v=el.value;if(b==="KM")v=Math.max(0,+v||0);if(b==="TT")v=v||"08:00";setPath(b,v);
+function bind(e){var el=e.target,b=el.dataset&&el.dataset.bind;if(!b||(b==="draft"&&e.type==="change"))return;var v=el.value;if(b==="KM")v=Math.max(0,+v||0);if(b==="TT")v=v||"08:00";setPath(b,v);
  if(el.dataset.rr==="count"){var sb=$("#seebtn");if(sb){var c=results().length;sb.textContent="Voir "+c+" annonce"+(c>1?"s":"")}save()}
  else if(el.dataset.rr&&e.type==="change"){if(PRESS){PRESS=2;save()}else render(true)}else save()}
 /* Toucher un bouton juste après avoir rempli un champ : on attend la fin de l'appui avant de redessiner, sinon le bouton disparaît sous le doigt */
