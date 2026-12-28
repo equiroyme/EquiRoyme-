@@ -57,13 +57,15 @@ Les tarifs sont en cours de définition.
 | `manifest.webmanifest` | Nom, couleurs et icônes pour l’installation sur téléphone |
 | `sw.js` | Charge toujours la dernière version et permet un usage hors connexion |
 | `icon-180.png`, `icon-192.png`, `icon-512.png` | Icônes de l’application |
+| `empreinte.py` | Met à jour l’empreinte de sécurité du script après une modification |
 | `CNAME` | Nom de domaine du site (GitHub Pages) |
 
 ## Mettre à jour le site
 
 1. **Add file → Upload files**, déposer le nouveau `index.html`.
 2. Vérifier que le fichier s’appelle exactement `index.html` (le renommer si besoin).
-3. **Commit changes** : le site est à jour en une ou deux minutes.
+3. Si le fichier a été modifié à la main, lancer d’abord `python3 empreinte.py` : sans cela, la règle de sécurité bloque le script et la page reste blanche.
+4. **Commit changes** : le site est à jour en une ou deux minutes.
 
 ---
 
