@@ -2,7 +2,7 @@
    Version réseau d'abord : on charge toujours la dernière version du site,
    et la copie en cache ne sert que hors connexion.
    Il remplace l'ancien sw.js et vide les anciens caches. */
-var CACHE = "roymetour-v10";
+var CACHE = "roymetour-v11";
 var BASE = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "legal.html"];
 
 self.addEventListener("install", function (e) {
@@ -26,7 +26,8 @@ self.addEventListener("fetch", function (e) {
   var req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req).then(function (res) {
+    /* no-cache : on demande toujours au site si la page a changé (sinon l'ancienne peut rester 10 minutes) */
+    fetch(req, { cache: "no-cache" }).then(function (res) {
       if (res && res.ok) {
         var copy = res.clone();
         caches.open(CACHE).then(function (c) { c.put(req, copy); });
